@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chromatic Trace</title>
+<style>
+:root{--bg:#0f1115;--panel:rgba(255,255,255,.045);--line:rgba(255,255,255,.1);--tx:#e8eaf0;--mut:#8d93a3;--acc:#5eead4;--acc2:#a78bfa;--acc3:#f472b6;--ok:#4ade80;--warn:#fbbf24;--bad:#f87171;--r:10px;color-scheme:dark}
+:root[data-theme=light]{--bg:#f5f6fa;--panel:rgba(255,255,255,.85);--line:rgba(20,24,40,.14);--tx:#161a26;--mut:#5b6275;--acc:#0f766e;--acc2:#6d28d9;--acc3:#be185d;--ok:#15803d;--warn:#a16207;--bad:#b91c1c;color-scheme:light}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:radial-gradient(900px 400px at 10% -10%,color-mix(in srgb,var(--acc2) 18%,transparent),transparent),radial-gradient(700px 400px at 100% 0,color-mix(in srgb,var(--acc) 14%,transparent),transparent),var(--bg);color:var(--tx);font:15px/1.5 "Segoe UI",system-ui,-apple-system,sans-serif;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+header{display:flex;align-items:center;gap:12px;padding:14px 20px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+h1{margin:0;font:700 22px/1 Georgia,"Times New Roman",serif;letter-spacing:.2px;background:linear-gradient(90deg,var(--acc),var(--acc2),var(--acc3));-webkit-background-clip:text;background-clip:text;color:transparent}
+header .sp{flex:1}
+.btn{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:7px 12px;cursor:pointer}
+.btn:hover{border-color:var(--acc)}
+.btn.pri{background:linear-gradient(90deg,var(--acc),var(--acc2));color:#071013;border:0;font-weight:600}
+.btn.bad:hover{border-color:var(--bad);color:var(--bad)}
+.btn[disabled]{opacity:.45;cursor:not-allowed}
+main{display:grid;grid-template-columns:340px 1fr;gap:16px;padding:16px 20px;max-width:1500px;margin:auto}
+@media(max-width:900px){main{grid-template-columns:1fr}}
+.glass{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);backdrop-filter:blur(10px);padding:14px}
+h2{font-size:14px;margin:0 0 8px;font-weight:600}
+label{display:block;font-size:13px;color:var(--mut);margin:10px 0 4px}
+textarea,input[type=text],input[type=search],select{width:100%;background:rgba(0,0,0,.18);border:1px solid var(--line);border-radius:8px;padding:8px}
+:root[data-theme=light] textarea,:root[data-theme=light] input[type=text],:root[data-theme=light] input[type=search],:root[data-theme=light] select{background:#fff}
+textarea{min-height:64px;resize:vertical;font-family:ui-monospace,Consolas,monospace;font-size:13px}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.chip{border:1px dashed var(--acc);border-radius:99px;padding:2px 10px;font-size:12px;background:none;cursor:pointer;color:var(--acc)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.checks label{display:inline-flex;gap:5px;margin:4px 10px 0 0;color:var(--tx)}
+.stack{display:flex;flex-direction:column;gap:16px}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-bottom:12px}
+.tc{border:1px solid var(--line);border-radius:8px;padding:8px;font-size:12px}
+.tc b{display:block;font-size:13px}
+.bar{height:4px;background:var(--line);border-radius:4px;margin-top:6px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--acc),var(--acc2));transition:width .3s}
+.tc.err{border-color:var(--bad)}
+.tools{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.tools input,.tools select{width:auto}
+.tools input[type=search]{flex:1;min-width:140px}
+.wrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--mut);font-weight:500;cursor:pointer;white-space:nowrap}
+tbody tr{cursor:pointer}
+tbody tr:hover,tbody tr:focus-visible{background:rgba(127,127,160,.12)}
+.url{font-family:ui-monospace,Consolas,monospace;font-size:12px;word-break:break-all;color:var(--mut)}
+.band{display:inline-block;border-radius:99px;padding:1px 9px;font-size:12px;border:1px solid}
+.likely{color:var(--ok)}.possible{color:var(--warn)}.weak{color:var(--mut)}
+.rev-confirmed td:first-child{box-shadow:inset 3px 0 var(--ok)}
+.empty{color:var(--mut);padding:24px;text-align:center}
+.note{font-size:12px;color:var(--mut)}
+.banner{border:1px solid var(--warn);color:var(--warn);border-radius:8px;padding:6px 10px;font-size:12px;margin-bottom:10px}
+#drawer{position:fixed;top:0;right:0;bottom:0;width:min(420px,100%);background:var(--bg);border-left:1px solid var(--line);padding:18px;overflow:auto;transform:translateX(100%);transition:transform .2s;z-index:20;padding-top:calc(18px + env(safe-area-inset-top))}
+#drawer.open{transform:none}
+#drawer h3{margin:0 0 4px}
+dl{margin:10px 0}dt{color:var(--mut);font-size:12px;margin-top:8px}dd{margin:0;word-break:break-word}
+.sig{display:flex;justify-content:space-between;border-bottom:1px solid var(--line);padding:3px 0;font-size:13px}
+.neg{color:var(--bad)}.pos{color:var(--ok)}
+dialog{background:var(--bg);color:var(--tx);border:1px solid var(--line);border-radius:var(--r);max-width:min(560px,92vw);padding:20px}
+dialog::backdrop{background:rgba(0,0,0,.6)}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+ <h1>Chromatic Trace</h1>
+ <span class="note" id="mode"></span>
+ <span class="sp"></span>
+ <button class="btn" id="btnTools">Tool health</button>
+ <button class="btn" id="btnInv">Investigations</button>
+ <button class="btn" id="btnTheme" aria-label="Toggle theme">Theme</button>
+</header>
+
+<main>
+<div class="stack">
+ <section class="glass" aria-label="Seeds">
+  <h2>Seeds</h2>
+  <label for="sUser">Usernames (one per line)</label><textarea id="sUser" spellcheck="false"></textarea>
+  <label for="sMail">Emails</label><textarea id="sMail" spellcheck="false"></textarea>
+  <label for="sName">Names</label><textarea id="sName" spellcheck="false" placeholder="Name-only hits are capped at Possible"></textarea>
+  <div class="chips" id="chips" aria-label="Suggested seeds"></div>
+ </section>
+ <section class="glass" aria-label="Options">
+  <h2>Options</h2>
+  <label for="oProf">Speed profile</label>
+  <select id="oProf"><option value="fast">Fast (top ~300 sites)</option><option value="standard">Standard (all non-adult)</option><option value="deep">Deep (everything)</option></select>
+  <div class="checks" id="oTools"></div>
+  <div class="row"><div style="flex:1"><label for="oConc">Concurrency</label><input type="text" id="oConc" value="8" inputmode="numeric"></div><div style="flex:1"><label for="oTime">Timeout (s)</label><input type="text" id="oTime" value="15" inputmode="numeric"></div></div>
+  <div class="checks"><label><input type="checkbox" id="oAdult"> Include adult sites</label></div>
+  <label for="oProxy">Proxy URL (optional)</label><input type="text" id="oProxy" placeholder="socks5://127.0.0.1:9050">
+  <div class="row" style="margin-top:14px"><button class="btn pri" id="btnRun">Run scan</button><button class="btn" id="btnCancel" disabled>Cancel</button></div>
+ </section>
+</div>
+
+<div class="stack">
+ <section class="glass" aria-label="Run status"><h2>Run</h2><div class="cards" id="cards"><div class="note">No scan yet. Add a seed and run a scan.</div></div></section>
+ <section class="glass" aria-label="Results">
+  <h2>Results <span class="note" id="count"></span></h2>
+  <div class="banner" id="demoBanner" hidden>Demo mode: no engine detected. These results are fake example data.</div>
+  <div class="tools">
+   <input type="search" id="fQ" placeholder="Search results ( / )" aria-label="Search results">
+   <select id="fBand" aria-label="Band"><option value="">All bands</option><option value="likely">Likely</option><option value="possible">Possible</option><option value="weak">Weak</option></select>
+   <select id="fRev" aria-label="Review"><option value="">Any review</option><option value="unreviewed">Unreviewed</option><option value="confirmed">Confirmed</option><option value="rejected">Rejected</option></select>
+   <select id="fCat" aria-label="Category"><option value="">All categories</option></select>
+   <select id="fArc" aria-label="Archive"><option value="">Live or archived</option><option value="yes">Archived</option><option value="no">Not archived</option></select>
+  </div>
+  <div class="wrap"><table>
+   <thead><tr><th data-s="score">Score</th><th data-s="site">Site</th><th>Profile</th><th>Tools</th><th>Review</th></tr></thead>
+   <tbody id="rows"></tbody>
+  </table></div>
+  <div class="empty" id="empty">Results appear here as the scan streams them in.</div>
+  <div class="row" style="margin-top:12px">
+   <button class="btn" id="exJson">Export JSON</button><button class="btn" id="exCsv">CSV</button><button class="btn" id="exMd">Markdown</button><button class="btn" id="exHtml">HTML report</button>
+   <label class="btn" style="margin:0;color:var(--tx)">Import JSON<input type="file" id="imp" accept=".json" hidden></label>
+   <button class="btn" id="btnSave">Save investigation</button>
+   <button class="btn bad" id="btnWipe">Wipe everything</button>
+  </div>
+  <p class="note">Results are leads, not facts. Every score lists the evidence behind it.</p>
+ </section>
+</div>
+</main>
+
+<aside id="drawer" aria-label="Hit details" aria-hidden="true"></aside>
+
+<dialog id="dConsent">
+ <h2 style="font-size:18px">Before you start</h2>
+ <p>Chromatic Trace finds public accounts linked to a username, email or name. Use it on yourself, with the consent of the person you are checking, or for authorised research.</p>
+ <p>Everything runs on your machine and your IP. Nothing is sent to a Chromatic server, and results are leads, not facts.</p>
+ <div class="row"><button class="btn pri" id="okConsent">I understand and agree</button></div>
+</dialog>
+<dialog id="dTools"><h2 style="font-size:18px">Tool health</h2><div id="toolBody"></div><div class="row" style="margin-top:12px"><button class="btn" data-close>Close</button></div></dialog>
+<dialog id="dInv"><h2 style="font-size:18px">Investigations</h2><div id="invBody"></div><div class="row" style="margin-top:12px"><button class="btn" data-close>Close</button></div></dialog>
+
+<script>
+window.__CT_TOKEN__="{{TOKEN}}"; // the engine replaces this at serve time
+const TOKEN=window.__CT_TOKEN__, DEMO=!TOKEN||TOKEN.startsWith("{{");
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const safeUrl=u=>/^https?:\/\//i.test(u)?u:"#";
+const TOOLS=["maigret","sherlock","blackbird","holehe","gravatar","github","wayback"];
+let hits=new Map(), seeds=null, abort=null, scanId=null, sortKey="score", sortDir=-1, openId=null, showWeak=false;
+const store={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}},del(k){try{localStorage.removeItem(k)}catch{}}};
+
+/* theme + mode */
+const th=store.get("ct.theme",matchMedia("(prefers-color-scheme: light)").matches?"light":"dark");
+document.documentElement.dataset.theme=th;
+$("#btnTheme").onclick=()=>{const t=document.documentElement.dataset.theme==="dark"?"light":"dark";document.documentElement.dataset.theme=t;store.set("ct.theme",t)};
+$("#mode").textContent=DEMO?"demo mode":"engine connected";
+$("#demoBanner").hidden=!DEMO;
+
+/* consent */
+if(!store.get("ct.consent",false)){$("#dConsent").showModal();$("#dConsent").addEventListener("cancel",e=>e.preventDefault())}
+$("#okConsent").onclick=()=>{store.set("ct.consent",true);$("#dConsent").close()};
+document.querySelectorAll("[data-close]").forEach(b=>b.onclick=()=>b.closest("dialog").close());
+
+/* options */
+$("#oTools").innerHTML=TOOLS.map(t=>`<label><input type="checkbox" value="${t}" ${t==="holehe"?"":"checked"}> ${t}</label>`).join("");
+
+/* seeds */
+const lines=id=>$(id).value.split("\n").map(s=>s.trim()).filter(Boolean);
+function collectSeeds(){return[...lines("#sUser").map(v=>({type:"username",value:v,origin:"user"})),...lines("#sMail").map(v=>({type:"email",value:v,origin:"user"})),...lines("#sName").map(v=>({type:"name",value:v,origin:"user"}))]}
+function renderChips(){
+ const have=new Set(lines("#sUser").map(s=>s.toLowerCase()));
+ const c=lines("#sMail").map(m=>m.split("@")[0]).filter(l=>l&&!have.has(l.toLowerCase()));
+ $("#chips").innerHTML=[...new Set(c)].map(l=>`<button class="chip" data-u="${esc(l)}">Add username: ${esc(l)}</button>`).join("");
+}
+$("#sMail").addEventListener("input",renderChips);$("#sUser").addEventListener("input",renderChips);
+$("#chips").onclick=e=>{const u=e.target.dataset?.u;if(!u)return;const t=$("#sUser");t.value=(t.value.trim()?t.value.trim()+"\n":"")+u;renderChips()};
+
+/* api */
+const hdr={"X-CT-Token":TOKEN,"Content-Type":"application/json"};
+async function api(p,o={}){const r=await fetch(p,{...o,headers:{...hdr,...(o.headers||{})}});if(!r.ok)throw new Error(p+" returned "+r.status);return r}
+
+/* scan */
+$("#btnRun").onclick=async()=>{
+ seeds=collectSeeds();
+ if(!seeds.length){$("#cards").innerHTML='<div class="note">Add at least one username, email or name.</div>';return}
+ hits=new Map();cards={};$("#cards").innerHTML="";render();
+ $("#btnRun").disabled=true;$("#btnCancel").disabled=false;abort=new AbortController();
+ const options={profile:$("#oProf").value,tools:[...document.querySelectorAll("#oTools input:checked")].map(i=>i.value),concurrency:+$("#oConc").value||8,timeout:+$("#oTime").value||15,adult:$("#oAdult").checked,proxy:$("#oProxy").value.trim()||null};
+ try{DEMO?await demo(abort.signal):await live({seeds,options},abort.signal)}
+ catch(e){if(e.name!=="AbortError")card("engine",{err:"Could not reach the engine: "+e.message})}
+ $("#btnRun").disabled=false;$("#btnCancel").disabled=true;
+};
+$("#btnCancel").onclick=async()=>{abort?.abort();if(!DEMO&&scanId)try{await api(`/api/scan/${scanId}/cancel`,{method:"POST"})}catch{}};
+async function live(body,signal){
+ const r=await api("/api/scan",{method:"POST",body:JSON.stringify(body),signal});scanId=(await r.json()).scanId;
+ const s=await fetch(`/api/scan/${scanId}/stream`,{headers:{"X-CT-Token":TOKEN},signal});
+ const rd=s.body.getReader(),dec=new TextDecoder();let buf="";
+ for(;;){const{done,value}=await rd.read();if(done)break;buf+=dec.decode(value,{stream:true});
+  let i;while((i=buf.indexOf("\n\n"))>=0){const blk=buf.slice(0,i);buf=buf.slice(i+2);
+   let ev="message",data="";blk.split("\n").forEach(l=>{if(l.startsWith("event:"))ev=l.slice(6).trim();else if(l.startsWith("data:"))data+=l.slice(5).trim()});
+   try{handle(ev,data?JSON.parse(data):{})}catch{}}}
+}
+let cards={};
+function card(name,p){cards[name]={...(cards[name]||{}),...p};
+ $("#cards").innerHTML=Object.entries(cards).map(([n,c])=>`<div class="tc ${c.err?"err":""}"><b>${esc(n)}</b>${esc(c.err||c.state||"queued")}${c.count!=null?` · ${c.count} hits`:""}<div class="bar"><i style="width:${Math.round((c.pct||0)*100)}%"></i></div></div>`).join("")}
+function handle(ev,d){
+ if(ev==="tool.started")card(d.tool,{state:"running",pct:0,count:0});
+ else if(ev==="tool.progress")card(d.tool,{pct:d.pct,count:d.count});
+ else if(ev==="tool.error")card(d.tool,{err:d.message||"failed"});
+ else if(ev==="tool.finished")card(d.tool,{state:"done",pct:1,count:d.count});
+ else if(ev==="hit"){const old=hits.get(d.id);hits.set(d.id,{review:"unreviewed",...d,review:old?.review||d.review||"unreviewed"});render()}
+}
+
+/* scoring guard: name-only scans cannot exceed Possible */
+function band(h){let b=h.band||(h.score>=70?"likely":h.score>=40?"possible":"weak");
+ const nameOnly=seeds&&seeds.length&&seeds.every(s=>s.type==="name");
+ if(nameOnly&&b==="likely"&&h.review!=="confirmed")b="possible";return b}
+
+/* results */
+function visible(){
+ const q=$("#fQ").value.toLowerCase(),fb=$("#fBand").value,fr=$("#fRev").value,fc=$("#fCat").value,fa=$("#fArc").value;
+ return[...hits.values()].filter(h=>{
+  if(h.review==="rejected"&&fr!=="rejected")return false;
+  if(fb&&band(h)!==fb)return false;if(fr&&h.review!==fr)return false;if(fc&&h.category!==fc)return false;
+  if(fa&&(fa==="yes")!==!!h.archive?.archived)return false;
+  if(q&&!(h.site+" "+h.url+" "+(h.extracted?.displayName||"")).toLowerCase().includes(q))return false;return true})
+ .sort((a,b)=>sortKey==="site"?sortDir*a.site.localeCompare(b.site):sortDir*((a.score||0)-(b.score||0)));
+}
+function render(){
+ const cats=[...new Set([...hits.values()].map(h=>h.category).filter(Boolean))].sort(),cur=$("#fCat").value;
+ $("#fCat").innerHTML='<option value="">All categories</option>'+cats.map(c=>`<option ${c===cur?"selected":""}>${esc(c)}</option>`).join("");
+ let v=visible();const weak=v.filter(h=>band(h)==="weak");
+ if(!showWeak&&!$("#fBand").value)v=v.filter(h=>band(h)!=="weak");
+ $("#count").textContent=hits.size?`(${v.length} shown, ${hits.size} total)`:"";
+ $("#empty").hidden=v.length>0;
+ if(!v.length)$("#empty").textContent=hits.size?"No results match these filters.":"Results appear here as the scan streams them in.";
+ let html=v.map(h=>{const b=band(h);return`<tr tabindex="0" data-id="${h.id}" class="rev-${h.review}"><td><span class="band ${b}">${esc(b)}</span> ${h.score??0}</td><td>${esc(h.site)}<div class="note">${esc(h.category||"")}</div></td><td class="url">${esc(h.url)}</td><td>${esc((h.tools||[]).join(", "))}</td><td>${esc(h.review)}</td></tr>`}).join("");
+ if(weak.length&&!showWeak&&!$("#fBand").value)html+=`<tr id="wk"><td colspan="5" class="note">Show ${weak.length} weak hits (collapsed by default)</td></tr>`;
+ $("#rows").innerHTML=html;
+}
+["#fQ","#fBand","#fRev","#fCat","#fArc"].forEach(s=>$(s).addEventListener("input",render));
+document.querySelectorAll("th[data-s]").forEach(t=>t.onclick=()=>{sortDir=sortKey===t.dataset.s?-sortDir:-1;sortKey=t.dataset.s;render()});
+$("#rows").onclick=e=>{if(e.target.closest("#wk")){showWeak=true;render();return}const tr=e.target.closest("tr[data-id]");if(tr)openDrawer(tr.dataset.id)};
+$("#rows").onkeydown=e=>{if(e.key==="Enter"){const tr=e.target.closest("tr[data-id]");if(tr)openDrawer(tr.dataset.id)}};
+
+/* drawer */
+function openDrawer(id){
+ const h=hits.get(id);if(!h)return;openId=id;const x=h.extracted||{},b=band(h);
+ $("#drawer").innerHTML=`<div class="row"><h3 style="flex:1">${esc(h.site)}</h3><button class="btn" id="dx" aria-label="Close details">Close</button></div>
+ <a class="url" href="${esc(safeUrl(h.url))}" target="_blank" rel="noopener noreferrer">${esc(h.url)}</a>
+ <p><span class="band ${b}">${esc(b)}</span> score ${h.score??0} · seed: ${esc(h.seed?.type)} “${esc(h.seed?.value)}” (${esc(h.seed?.origin)})</p>
+ <h2>Why this score</h2>${(h.signals||[]).map(s=>`<div class="sig"><span>${esc(s.name)}</span><span class="${s.points<0?"neg":"pos"}">${s.points>0?"+":""}${s.points}</span></div>`).join("")||'<div class="note">No signals recorded.</div>'}
+ <dl><dt>Display name</dt><dd>${esc(x.displayName||"—")}</dd><dt>Bio</dt><dd>${esc(x.bio||"—")}</dd><dt>Location</dt><dd>${esc(x.location||"—")}</dd>
+ <dt>Archive</dt><dd>${h.archive?(h.archive.archived?`Archived ${esc(h.archive.first)} to ${esc(h.archive.last)}`:"Not archived"):"Not checked"}</dd>
+ <dt>Linked profiles</dt><dd>${(x.links||[]).map(l=>`<div class="url">${esc(l)} <button class="chip" data-seed="${esc(l)}">Use as seed</button></div>`).join("")||"—"}</dd></dl>
+ <div class="row"><button class="btn pri" data-rv="confirmed">Confirm</button><button class="btn bad" data-rv="rejected">Reject</button><button class="btn" data-rv="unreviewed">Reset</button></div>`;
+ $("#drawer").classList.add("open");$("#drawer").setAttribute("aria-hidden","false");$("#dx").focus();
+}
+function closeDrawer(){$("#drawer").classList.remove("open");$("#drawer").setAttribute("aria-hidden","true");openId=null}
+$("#drawer").onclick=e=>{
+ if(e.target.id==="dx")return closeDrawer();
+ const rv=e.target.dataset?.rv;if(rv&&openId){hits.get(openId).review=rv;render();rv==="rejected"?closeDrawer():openDrawer(openId)}
+ const sd=e.target.dataset?.seed;if(sd){const u=sd.replace(/\/+$/,"").split("/").pop();if(u){const t=$("#sUser");t.value=(t.value.trim()?t.value.trim()+"\n":"")+u;renderChips()}}
+};
+document.addEventListener("keydown",e=>{if(e.key==="Escape")closeDrawer();if(e.key==="/"&&!/INPUT|TEXTAREA/.test(document.activeElement.tagName)){e.preventDefault();$("#fQ").focus()}});
+
+/* export */
+const dl=(name,type,text)=>{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
+const rep=()=>[...hits.values()].filter(h=>h.review!=="rejected");
+const DISC="Results are leads, not facts. Generated locally by Chromatic Trace.";
+$("#exJson").onclick=()=>dl("trace.json","application/json",JSON.stringify({generated:new Date().toISOString(),demo:DEMO,seeds,hits:[...hits.values()]},null,2));
+const csvq=v=>'"'+String(v??"").replace(/"/g,'""')+'"';
+$("#exCsv").onclick=()=>dl("trace.csv","text/csv",["site,url,band,score,tools,review",...rep().map(h=>[h.site,h.url,band(h),h.score,(h.tools||[]).join("+"),h.review].map(csvq).join(","))].join("\n"));
+$("#exMd").onclick=()=>dl("trace.md","text/markdown",`# Chromatic Trace report\n\n${DISC}\n\n| Band | Score | Site | URL | Review |\n|---|---|---|---|---|\n`+rep().map(h=>`| ${band(h)} | ${h.score} | ${h.site} | ${h.url} | ${h.review} |`).join("\n"));
+$("#exHtml").onclick=()=>dl("trace-report.html","text/html",`<!DOCTYPE html><meta charset="utf-8"><title>Chromatic Trace report</title><style>body{font:15px system-ui;max-width:900px;margin:2rem auto;padding:0 1rem}td,th{border-bottom:1px solid #ccc;padding:6px;text-align:left}</style><h1>Chromatic Trace report</h1><p>${esc(DISC)} ${esc(new Date().toISOString())}</p><table><tr><th>Band<th>Score<th>Site<th>URL<th>Review</tr>${rep().map(h=>`<tr><td>${esc(band(h))}<td>${h.score}<td>${esc(h.site)}<td>${esc(h.url)}<td>${esc(h.review)}`).join("")}</table>`);
+$("#imp").onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const d=JSON.parse(await f.text());hits=new Map((d.hits||[]).map(h=>[h.id,h]));seeds=d.seeds||null;render()}catch{$("#cards").innerHTML='<div class="tc err">That file is not a Chromatic Trace JSON export.</div>'}e.target.value=""};
+
+/* investigations + wipe */
+$("#btnSave").onclick=()=>{const n=prompt?null:null;const name="Investigation "+new Date().toLocaleString();const all=store.get("ct.inv",{});all[name]={seeds,hits:[...hits.values()],ts:Date.now()};store.set("ct.inv",all);$("#btnSave").textContent="Saved";setTimeout(()=>$("#btnSave").textContent="Save investigation",1200)};
+function renderInv(){const all=store.get("ct.inv",{}),k=Object.keys(all);
+ $("#invBody").innerHTML=k.length?k.map(n=>`<div class="sig"><span>${esc(n)} <span class="note">(${all[n].hits.length} hits)</span></span><span><button class="btn" data-load="${esc(n)}">Load</button> <button class="btn bad" data-del="${esc(n)}">Delete</button></span></div>`).join(""):'<div class="note">No saved investigations. Run a scan, then choose Save investigation.</div>'}
+$("#btnInv").onclick=()=>{renderInv();$("#dInv").showModal()};
+$("#invBody").onclick=e=>{const all=store.get("ct.inv",{});
+ if(e.target.dataset.load){const i=all[e.target.dataset.load];hits=new Map(i.hits.map(h=>[h.id,h]));seeds=i.seeds;render();$("#dInv").close()}
+ if(e.target.dataset.del){delete all[e.target.dataset.del];store.set("ct.inv",all);renderInv()}};
+$("#btnWipe").onclick=()=>{if(!confirm("Delete all saved investigations and clear results? This cannot be undone."))return;
+ store.del("ct.inv");hits=new Map();seeds=null;cards={};$("#cards").innerHTML='<div class="note">Wiped.</div>';closeDrawer();render()};
+
+/* tool health */
+$("#btnTools").onclick=async()=>{
+ let list;try{list=DEMO?TOOLS.map(t=>({name:t,version:"demo",status:t==="holehe"?"disabled":"ok",selfTest:"n/a"})):await (await api("/api/tools")).json()}catch(e){list=[]}
+ $("#toolBody").innerHTML=list.length?list.map(t=>`<div class="sig"><span>${esc(t.name)} <span class="note">${esc(t.version)}</span></span><span class="${t.status==="ok"?"pos":"neg"}">${esc(t.status)} · self-test ${esc(t.selfTest||"unknown")}</span></div>`).join(""):'<div class="note">Could not read tool status from the engine.</div>';
+ $("#dTools").showModal()};
+
+/* demo stream: fake data so the UI can be tried without the engine */
+const sleep=(ms,sig)=>new Promise((r,j)=>{const t=setTimeout(r,ms);sig.addEventListener("abort",()=>{clearTimeout(t);j(new DOMException("a","AbortError"))})});
+async function demo(sig){
+ const u=seeds.find(s=>s.type==="username")?.value||"example_user";
+ const sites=[["GitHub","dev","github.com"],["Reddit","social","reddit.com/user"],["Mastodon","social","mastodon.social/@"],["Medium","blog","medium.com/@"],["Keybase","dev","keybase.io"],["Imgur","media","imgur.com/user"]];
+ const sc=[82,64,71,38,45,22];
+ for(const t of ["maigret","sherlock","blackbird"]){handle("tool.started",{tool:t})}
+ for(let i=0;i<sites.length;i++){await sleep(450,sig);const[s,c,d]=sites[i];
+  handle("hit",{id:"demo"+i,site:s,category:c,url:`https://${d}/${u}`,seed:{type:"username",value:u,origin:"user"},tools:i%2?["sherlock"]:["maigret","sherlock"],extracted:{displayName:i<2?"Example User":null,bio:i===0?"Demo profile text":null,links:i===0?[`https://mastodon.social/@${u}`]:[],location:null},archive:{archived:i%2===0,first:"2019-03-02",last:"2026-11-20"},score:sc[i],signals:[{name:"multi_tool",points:20},{name:"maigret_fields",points:i<2?35:0},...(sc[i]<40?[{name:"known_false_positive_site",points:-20}]:[])].filter(x=>x.points!==0),foundAt:new Date().toISOString()});
+  for(const t of["maigret","sherlock","blackbird"])handle("tool.progress",{tool:t,pct:(i+1)/sites.length,count:Math.ceil((i+1)/2)})}
+ for(const t of["maigret","sherlock","blackbird"])handle("tool.finished",{tool:t,count:3});
+}
+render();renderChips();
+</script>
+</body>
+</html>
